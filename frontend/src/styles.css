@@ -266,6 +266,12 @@ button:disabled {
   white-space: nowrap;
 }
 
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .chat-window {
   background: #ffffff;
   border: 1px solid #dce4ef;
@@ -323,6 +329,55 @@ button:disabled {
 
 .sources {
   margin-top: 12px;
+}
+
+.trace-card {
+  border: 1px solid #cde7df;
+  border-radius: 8px;
+  background: #f0fdfa;
+  margin-top: 12px;
+  padding: 12px;
+  color: #134e4a;
+}
+
+.trace-card div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.trace-card span {
+  background: #ccfbf1;
+  border-radius: 999px;
+  color: #0f766e;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+
+.trace-card ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.trace-card li {
+  border: 1px solid #99f6e4;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.trace-card p {
+  color: #475467;
+  font-size: 0.88rem;
+  margin-top: 10px;
 }
 
 .sources summary {

@@ -5,6 +5,8 @@ import {
   FileText,
   Layers3,
   Loader2,
+  Route,
+  ShieldCheck,
   Trash2,
   Send,
   Upload,
@@ -58,8 +60,38 @@ function Message({ message }) {
       </div>
       <div className="bubble">
         <p>{message.content}</p>
+        {message.trace && <Trace trace={message.trace} />}
         <SourceList sources={message.sources} />
       </div>
+    </div>
+  );
+}
+
+function Trace({ trace }) {
+  const steps = trace.needs_retrieval
+    ? [
+        "Intent classified",
+        "Retrieval selected",
+        "Query planned",
+        `Context ${trace.context_relevant ? "accepted" : "rejected"}`,
+      ]
+    : ["Intent classified", "Direct LLM response"];
+
+  return (
+    <div className="trace-card">
+      <div>
+        <Route size={16} />
+        <strong>Adaptive path</strong>
+        <span>{trace.intent}</span>
+      </div>
+      <ol>
+        {steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      {trace.planned_query && trace.needs_retrieval && (
+        <p>Plan: {trace.planned_query}</p>
+      )}
     </div>
   );
 }
@@ -71,7 +103,7 @@ export default function App() {
     {
       role: "assistant",
       content:
-        "Advanced RAG is ready. Upload documents, build ChromaDB, then ask questions across your indexed knowledge base.",
+        "Adaptive RAG is ready. I classify the query first, choose direct response or retrieval, evaluate context, and retry when evidence is weak.",
     },
   ]);
   const [question, setQuestion] = useState("");
@@ -183,7 +215,7 @@ export default function App() {
       if (!response.ok) throw new Error(data.detail || "Chat failed. Check VITE_API_BASE.");
       setMessages((current) => [
         ...current,
-        { role: "assistant", content: data.answer, sources: data.sources },
+        { role: "assistant", content: data.answer, sources: data.sources, trace: data.trace },
       ]);
       setStatus("");
     } catch (error) {
@@ -205,19 +237,19 @@ export default function App() {
             <Database size={24} />
           </div>
           <div>
-            <h1>Advanced RAG</h1>
-            <p>Advanced Hybrid Retrieval</p>
+            <h1>Adaptive RAG</h1>
+            <p>Intent-aware retrieval system</p>
           </div>
         </div>
 
         <section className="pipeline-card">
           <div>
-            <span>Query Rewrite</span>
-            <strong>Hybrid Search</strong>
+            <span>Intent Classifier</span>
+            <strong>Need Retrieval?</strong>
           </div>
           <div>
-            <span>BM25 + Vector</span>
-            <strong>Reranked Context</strong>
+            <span>Retry Loop</span>
+            <strong>Relevance Check</strong>
           </div>
         </section>
 
@@ -244,7 +276,7 @@ export default function App() {
         <section className="panel">
           <div className="panel-title">
             <Layers3 size={18} />
-            <h2>Advanced Index</h2>
+            <h2>Adaptive Knowledge Base</h2>
           </div>
           <button disabled={busy} onClick={rebuildIndex}>
             {busy ? <Loader2 className="spin" size={17} /> : <Database size={17} />}
@@ -295,13 +327,13 @@ export default function App() {
       <section className="chat-panel">
         <header className="chat-header">
           <div>
-            <p className="eyebrow">Advanced RAG Workspace</p>
-            <h2>Ask across uploaded documents</h2>
+            <p className="eyebrow">Adaptive RAG Workspace</p>
+            <h2>Ask, route, retrieve, verify</h2>
             <p className="header-copy">
-              Optimized query, hybrid retrieval, reranking, and compact context before Groq answers.
+              The backend classifies intent, decides whether retrieval is needed, rewrites the query, checks relevance, retries weak retrieval, then generates the final answer.
             </p>
           </div>
-          <div className="status-pill">{documentCount} document(s)</div>
+          <div className="status-pill"><ShieldCheck size={16} /> {documentCount} document(s)</div>
         </header>
 
         <div className="chat-window">

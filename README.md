@@ -1,8 +1,8 @@
-# Advanced Hybrid RAG with LangSmith
+# Adaptive RAG with LangSmith
 
-This project started as a simple naive RAG pipeline and now includes an advanced retrieval layer:
+This project started as a simple naive RAG pipeline and now includes an adaptive retrieval layer:
 
-`Documents -> Load Data -> Chunking -> TF-IDF Embeddings -> ChromaDB -> Query Optimization -> Hybrid Search -> Reranking -> Compact Context -> Groq LLM -> Final Answer`
+`User Query -> Intent Classifier -> Need Retrieval? -> Query Planning -> Hybrid Retriever -> ChromaDB/Knowledge Base -> Context Relevance Check -> Retry/Refine if needed -> Groq LLM -> Final Answer`
 
 The current document is:
 
@@ -25,7 +25,7 @@ LangSmith tracing is enabled through these environment variables:
 
 ```text
 LANGSMITH_TRACING=true
-LANGSMITH_PROJECT=Advanced RAG
+LANGSMITH_PROJECT=Adaptive RAG
 ```
 
 For deployed frontend builds, set this frontend environment variable to the backend URL:
@@ -92,7 +92,7 @@ Then open:
 http://127.0.0.1:5173
 ```
 
-The React frontend builds and then serves the app locally. It lets you upload documents, rebuild ChromaDB, ask questions in a chat screen, and view readable source evidence.
+The React frontend builds and then serves the app locally. It lets you upload/delete documents, rebuild ChromaDB, ask questions in a chat screen, view the adaptive route, and inspect readable source evidence.
 
 If you are running the frontend for the first time, install its dependencies once:
 
@@ -107,22 +107,26 @@ npm install
 2. Splits text into smaller overlapping chunks and removes duplicate chunks.
 3. Creates simple local TF-IDF embeddings.
 4. Saves embeddings and metadata in ChromaDB under `chroma_db/`.
-5. Optimizes the user query with lightweight intent-preserving expansion.
-6. Runs hybrid retrieval:
+5. Classifies the user query intent and decides whether document retrieval is needed.
+6. If retrieval is needed, optimizes the query with lightweight intent-preserving expansion.
+7. Runs hybrid retrieval:
    - Chroma vector similarity search
    - BM25-style keyword search
-7. Merges and deduplicates results.
-8. Reranks chunks using hybrid score plus query term coverage.
-9. Sends only the best compact context to Groq.
-10. Uses a strict prompt: answer only from context, otherwise say `I could not find that in the uploaded document.`
-11. Sends traces to LangSmith when LangSmith environment variables are configured.
+8. Merges and deduplicates results.
+9. Reranks chunks using hybrid score plus query term coverage.
+10. Checks whether retrieved context is relevant before calling Groq.
+11. Retries/refines retrieval once when evidence is weak.
+12. Sends only the best compact context to Groq.
+13. Uses a strict prompt: answer only from context, otherwise say `I could not find that in the uploaded document.`
+14. Sends traces to LangSmith when LangSmith environment variables are configured.
 
 ## Notes
 
-The backend is still beginner-friendly, but the retrieval architecture is now closer to production RAG. It avoids extra LLM calls during retrieval, supports multiple uploaded documents, stores source/page metadata, caches Chroma/vectorizer reads, and limits context before sending it to Groq.
+The backend is still beginner-friendly, but the retrieval architecture is now closer to production RAG. It avoids unnecessary LLM calls, supports multiple uploaded documents, stores source/page metadata, clears stale indexes when documents are deleted, caches Chroma/vectorizer reads, and limits context before sending it to Groq.
 
-## Advanced RAG Files
+## Adaptive RAG Files
 
+- `adaptive_rag.py` - intent classification, retrieval routing, query planning, relevance check, and retry loop.
 - `document_loader.py` - loads PDFs/TXT/MD files and chunks them with metadata.
 - `query_optimizer.py` - rewrites/expands queries without calling an LLM.
 - `hybrid_search.py` - combines Chroma vector search with BM25-style keyword search.
@@ -136,7 +140,7 @@ From the project folder:
 ```powershell
 git init
 git add .
-git commit -m "Build advanced RAG chatbot"
+git commit -m "Build adaptive RAG chatbot"
 git branch -M main
 git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git
 git push -u origin main

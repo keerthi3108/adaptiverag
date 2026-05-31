@@ -18,8 +18,9 @@ def optimize_query(question: str) -> str:
     terms = re.findall(r"[a-zA-Z0-9]+", clean.lower())
     additions = []
     for term in terms:
-        if term in EXPANSIONS:
-            additions.append(EXPANSIONS[term])
+        expansion = EXPANSIONS.get(term)
+        if expansion and expansion not in clean.lower() and expansion not in additions:
+            additions.append(expansion)
 
     if additions:
         return f"{clean} {' '.join(additions)}"

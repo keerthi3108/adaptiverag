@@ -6,6 +6,7 @@ from typing import Any
 
 from openai import OpenAI
 
+from adaptive_rag import AdaptiveRAGPipeline
 from retrieval_pipeline import AdvancedRetrievalPipeline
 
 ROOT = Path(__file__).parent
@@ -60,14 +61,20 @@ retrieval_pipeline = AdvancedRetrievalPipeline(
     vectorizer_path=VECTORIZER_PATH,
     collection_name=COLLECTION_NAME,
 )
+adaptive_pipeline = AdaptiveRAGPipeline(retrieval_pipeline)
 
-SYSTEM_PROMPT = """You are an advanced RAG assistant.
+SYSTEM_PROMPT = """You are an adaptive RAG assistant.
 Answer only from the provided context.
 If the answer is available, explain it in clear student-friendly language.
 If the answer is not available in the context, say: "I could not find that in the uploaded document."
 Do not mention chunk numbers in the answer because the app shows sources separately.
 When useful, synthesize information across multiple uploaded documents.
 Be concise, accurate, and avoid guessing."""
+
+DIRECT_SYSTEM_PROMPT = """You are an adaptive RAG assistant.
+This question does not require document retrieval.
+Answer briefly and helpfully.
+If the user asks about uploaded document content, say they should ask a document-specific question."""
 
 
 def groq_client() -> OpenAI:
@@ -98,6 +105,10 @@ def ensure_vector_store() -> None:
     retrieval_pipeline.ensure_vector_store()
 
 
+def reset_vector_store() -> None:
+    retrieval_pipeline.reset_vector_store()
+
+
 @traceable(name="retrieve")
 def retrieve(question: str, top_k: int = 4) -> list[dict[str, Any]]:
     return retrieval_pipeline.retrieve(question, top_k=top_k)
@@ -116,12 +127,22 @@ def format_context(chunks: list[dict[str, Any]]) -> str:
     return "\n\n".join(context_parts)
 
 
-@traceable(name="answer_question")
-def answer_question(question: str, top_k: int = 4) -> tuple[str, list[dict[str, Any]]]:
+def direct_llm_answer(question: str) -> str:
     client = groq_client()
-    relevant_chunks = retrieve(question, top_k=top_k)
-    context = format_context(relevant_chunks)
+    response = client.chat.completions.create(
+        model=CHAT_MODEL,
+        messages=[
+            {"role": "system", "content": DIRECT_SYSTEM_PROMPT},
+            {"role": "user", "content": question},
+        ],
+        temperature=0,
+    )
+    return response.choices[0].message.content or ""
 
+
+def generate_rag_answer(question: str, chunks: list[dict[str, Any]]) -> str:
+    client = groq_client()
+    context = format_context(chunks)
     response = client.chat.completions.create(
         model=CHAT_MODEL,
         messages=[
@@ -133,21 +154,50 @@ def answer_question(question: str, top_k: int = 4) -> tuple[str, list[dict[str, 
         ],
         temperature=0,
     )
+    return response.choices[0].message.content or ""
 
-    return response.choices[0].message.content or "", relevant_chunks
+
+@traceable(name="adaptive_answer_question")
+def answer_question_with_trace(question: str, top_k: int = 4) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
+    adaptive_result = adaptive_pipeline.run(question, top_k=top_k)
+
+    trace = {
+        "intent": adaptive_result.decision.intent,
+        "needs_retrieval": adaptive_result.decision.needs_retrieval,
+        "reason": adaptive_result.decision.reason,
+        "planned_query": adaptive_result.planned_query,
+        "context_relevant": adaptive_result.context_relevant,
+        "attempts": adaptive_result.attempts,
+    }
+
+    if not adaptive_result.decision.needs_retrieval:
+        return direct_llm_answer(question), [], trace
+
+    if not adaptive_result.context_relevant:
+        return "I could not find that in the uploaded document.", adaptive_result.sources, trace
+
+    return generate_rag_answer(question, adaptive_result.sources), adaptive_result.sources, trace
+
+
+@traceable(name="answer_question")
+def answer_question(question: str, top_k: int = 4) -> tuple[str, list[dict[str, Any]]]:
+    answer, sources, _ = answer_question_with_trace(question, top_k=top_k)
+    return answer, sources
 
 
 def print_sources(chunks: list[dict[str, Any]]) -> None:
     print("\nSources")
     for chunk in chunks:
         page = f", page {chunk['page']}" if chunk.get("page") else ""
+        distance = chunk.get("distance")
+        distance_text = f"{distance:.3f}" if isinstance(distance, (int, float)) else "n/a"
         print(
-            f"- chunk {chunk['id']}: {chunk['source']}{page}, distance={chunk['distance']:.3f}"
+            f"- chunk {chunk['id']}: {chunk['source']}{page}, distance={distance_text}"
         )
 
 
 def interactive_loop(top_k: int) -> None:
-    print("Naive RAG is ready. Type a question, or 'exit' to stop.")
+    print("Adaptive RAG is ready. Type a question, or 'exit' to stop.")
     while True:
         question = input("\nQuestion: ").strip()
         if question.lower() in {"exit", "quit"}:
@@ -160,7 +210,7 @@ def interactive_loop(top_k: int) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Simple naive RAG with LangSmith tracing.")
+    parser = argparse.ArgumentParser(description="Adaptive RAG with LangSmith tracing.")
     parser.add_argument("--index", action="store_true", help="Load documents and build the vector store.")
     parser.add_argument("--ask", help="Ask one question against the vector store.")
     parser.add_argument("--top-k", type=int, default=4, help="Number of chunks to retrieve.")

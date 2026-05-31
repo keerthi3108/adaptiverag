@@ -8,10 +8,17 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from app import DATA_DIR, ROOT, answer_question, build_vector_store, ensure_vector_store
+from app import (
+    DATA_DIR,
+    ROOT,
+    answer_question_with_trace,
+    build_vector_store,
+    ensure_vector_store,
+    reset_vector_store,
+)
 
 
-app = FastAPI(title="Naive RAG API")
+app = FastAPI(title="Adaptive RAG API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -116,6 +123,8 @@ async def delete_document(filename: str) -> dict[str, Any]:
             await run_in_threadpool(build_vector_store)
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Document deleted, but reindexing failed: {exc}") from exc
+    else:
+        await run_in_threadpool(reset_vector_store)
 
     return {"message": f"Deleted {safe_name}.", "documents": remaining_documents}
 
@@ -140,7 +149,7 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
     try:
-        answer, sources = await run_in_threadpool(answer_question, question, request.top_k)
+        answer, sources, trace = await run_in_threadpool(answer_question_with_trace, question, request.top_k)
     except Exception as exc:
         message = str(exc)
         if "invalid_api_key" in message or "Invalid API Key" in message:
@@ -156,6 +165,7 @@ async def chat(request: ChatRequest) -> dict[str, Any]:
     return {
         "answer": answer,
         "sources": [serialize_source(source) for source in sources],
+        "trace": trace,
     }
 
 
@@ -166,7 +176,7 @@ def serve_frontend():
         return JSONResponse(
             {
                 "status": "ok",
-                "service": "Naive RAG backend",
+                "service": "Adaptive RAG backend",
                 "message": "Backend is running. Use /api/health for health checks.",
             }
         )

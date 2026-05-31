@@ -1,5 +1,6 @@
 import logging
 import pickle
+import shutil
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -40,9 +41,9 @@ def create_embeddings(
 
 
 class AdvancedRetrievalPipeline:
-    """Advanced RAG retrieval: query optimization -> hybrid search -> reranking."""
+    """Adaptive RAG retrieval: query optimization -> hybrid search -> reranking."""
 
-    schema_version = "advanced_v1"
+    schema_version = "adaptive_v1"
 
     def __init__(
         self,
@@ -59,6 +60,12 @@ class AdvancedRetrievalPipeline:
     def clear_cache(self) -> None:
         self._load_store_cached.cache_clear()
         self._load_all_chunks_cached.cache_clear()
+
+    def reset_vector_store(self) -> None:
+        """Remove local Chroma/vectorizer files when the knowledge base is empty."""
+        self.clear_cache()
+        if self.chroma_dir.exists():
+            shutil.rmtree(self.chroma_dir)
 
     def build_vector_store(self) -> dict[str, int]:
         self.chroma_dir.mkdir(exist_ok=True)
@@ -159,7 +166,7 @@ class AdvancedRetrievalPipeline:
         final_chunks = rerank_chunks(optimized_query, merged, top_k=top_k)
 
         logger.info(
-            "Advanced retrieval: question=%r optimized=%r vector=%s keyword=%s final=%s",
+            "Adaptive hybrid retrieval: question=%r optimized=%r vector=%s keyword=%s final=%s",
             question,
             optimized_query,
             len(vector_results),
